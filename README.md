@@ -19,6 +19,7 @@ da `file://`) e giochi.
 | 🧭 **Labirinto** | Prima persona, con una mappa che si dimentica | Labirinto più grande, memoria della mappa più corta (24s al 1° livello, 10s al 10°), meno alberi, vista più corta |
 | 🍕 **Pizze** | Consegne a domicilio in 3D, per le strade vere di Codiverno, fra traffico e semafori | Turni più lunghi e più lontani dalla pizzeria, più pizze per giro (una fino al 2°, due fino al 4°, poi tre) e un margine di calore che si stringe: dal +54% sul tempo di un buon guidatore al primo turno al +5% del decimo |
 | 🐕 **Gregge** | Cane da pastore in pixel art sulle Alpi: le pecore non si comandano, si spingono | Più pecore (da 4 a 14), pascolo più largo (fino a 1,74×), boschi che spaccano il gruppo, dirupi dal 3° livello, pecore nere che si fanno avvicinare di più. Il tempo è il lavoro che il livello chiede — quattro secondi e due a pecora più la strada — per un margine che si stringe, dal +61% del primo livello al +25% del decimo |
+| 🧩 **Mosaico** | Un quadro da ricomporre a tocchi, senza orologio: l'unico gioco della suite che non si può perdere | I pezzi crescono piano e si fermano a 6×7; a crescere davvero è il quadro — da 7 elementi in scena al primo livello a 20 al decimo, fra nuvole, creste di monti, lago, boschi, case con le finestre accese e stormi |
 | 👾 **Orda** | Sparatutto dall'alto in un dungeon di camere e corridoi: i mostri dormono finché non ti vedono | Ondate più numerose, mostri più veloci e con la vista più lunga (quindi se ne sveglia di più tutti insieme), tipi nuovi che si aggiungono ai vecchi — scattanti dal 2°, corazzati dal 3°, tiratori dal 4°, gemelli che si sdoppiano dal 7° — e un boss ogni cinque livelli |
 
 Il **Labirinto** si gioca in prima persona con il joystick. La pianta non è mai
@@ -50,6 +51,30 @@ fermano nessuno: dividono, e un gregge diviso è due greggi da rimettere
 insieme. La grafica è pixel art disegnata in questo repository, sprite per
 sprite, con la montagna in fondo al pascolo e la luce che si spegne mentre il
 tempo finisce.
+
+**Mosaico** è il passatempo della suite: si tocca un pezzo, se ne tocca un
+altro, i due si scambiano di posto, e quando il quadro torna com'era il livello
+è finito. Non c'è un orologio, non ci sono vite, **non esiste un modo di
+perdere** — le mosse si contano e si mostrano, senza premio e senza castigo. Il
+modello sta sempre in alto a sinistra e toccandolo si vede grande: guardare la
+soluzione è parte del gioco, non un imbroglio.
+
+I quadri li disegna il gioco, uno diverso a ogni partita: cielo con le nuvole o
+con le stelle, sole o luna, creste di monti in prospettiva aerea, un lago
+all'orizzonte, colline, boschi, case con le finestre accese, stormi. La
+ricchezza della scena è il modo in cui il gioco cresce — da 7 elementi al primo
+livello a 20 al decimo — mentre i pezzi si fermano a 6×7: oltre, su un
+telefono, ricomporre diventa un lavoro di pazienza invece che un passatempo.
+
+Una regola che vale la pena raccontare: **il quadro è finito quando si vede
+finito.** Due pezzi di cielo liscio sono lo stesso pezzo, e misurando il
+generatore se ne trovavano fino a diciotto coppie indistinguibili per quadro,
+qualcuna identica al pixel. Pretendere che ognuno tornasse esattamente nella
+sua casella avrebbe voluto dire guardare un quadro completo e sentirsi dire di
+no. Così il gioco confronta i pezzi invece delle caselle: uno vale per l'altro
+quando sono indistinguibili. Le coppie ambigue sono scese da diciotto a sei per
+quadro aggiungendo nuvole, stelle e ciuffi d'erba dove il quadro era a tinta
+unita — perché la cura giusta, prima di accettare l'ambiguità, è non produrla.
 
 **Forza 4** è l'unico a due modalità: si sceglie a inizio partita fra sfida alla
 CPU e due giocatori sullo stesso dispositivo, a mosse alternate. In due, il
@@ -421,6 +446,17 @@ iniettato in pagina: il pannello che chiede il nome prima di giocare, il nome
 occupato da correggere, il punteggio spedito a fine partita, la propria riga
 evidenziata fra le altre e i tre stati della parte in rete.
 
+Per Mosaico verifica che il passatempo resti tale: che il quadro non parta mai
+già risolto né quasi, che ogni pezzo ci sia una volta sola, che due tocchi
+scambino due pezzi, che ricomponendolo il livello si chiuda — ma un attimo
+dopo, per lasciar vedere il quadro intero — e soprattutto che **non esista una
+strada per perdere**: cinque minuti fermi e cinque minuti di tocchi a caso
+devono finire senza sconfitta. Verifica anche che il cielo e il primo piano
+abbiano sempre di che distinguersi, perché un quadro a tinta unita non si
+ricompone guardandolo ma a tentativi. Nel browser, dove c'è una canvas da
+misurare, si controlla pure che due pezzi indistinguibili valgano uno per
+l'altro.
+
 Per Gregge verifica il pascolo e il mestiere: che da dove nasce ogni pecora
 esista una strada percorribile fino al recinto (il gioco rigenera i pascoli che
 non lo passano, e questo è un secondo parere scritto in modo diverso), che il
@@ -514,9 +550,12 @@ un incrocio intero, ed è per questo che il profilo «scarso» consegna solo al
 primo turno: non è che il livello sia duro, è che quel profilo sterza quando
 l'incrocio è già passato. Le colonne «medio» e «bravo» sono quelle da leggere.
 
-**Forza 4**, **Tessere** e **Labirinto** non compaiono qui: sono giochi di
-turni, di ragionamento o di orientamento, dove profili basati su riflessi non
-direbbero niente. Le loro regole stanno in `test/regole.js`, dove un pilota
+**Forza 4**, **Tessere**, **Labirinto** e **Mosaico** non compaiono qui: sono
+giochi di turni, di ragionamento o di orientamento, dove profili basati su
+riflessi non direbbero niente. Mosaico per di più non si può perdere, quindi la
+percentuale di partite vinte sarebbe 100% in ogni casella e non misurerebbe
+niente: di lui conta che il quadro sia sempre ricomponibile, e quello si
+verifica in `regole.js`. Le loro regole stanno in `test/regole.js`, dove un pilota
 automatico risolve davvero il labirinto seguendo il percorso più corto — così si
 verifica insieme che l'uscita sia raggiungibile e che il tempo concesso basti. Per Forza 4, contro un giocatore
 «ragionevole» simulato (chiude se può, para se deve, altrimenti sta al centro) la

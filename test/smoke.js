@@ -39,7 +39,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
   console.log('\n[home]');
   const cards = await page.$$('.card');
-  check('12 giochi in elenco', cards.length === 12, cards.length + ' trovati');
+  check('13 giochi in elenco', cards.length === 13, cards.length + ' trovati');
   check('titoli presenti', (await page.textContent('#game-grid')).includes('Serpente'));
 
   // La versione in barra è il modo per accorgersi di una pagina vecchia in
@@ -853,6 +853,148 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     chiusura.stato + ' / ' + (await page.textContent('#overlay-title')));
   check('il punteggio è salito', parseInt(await page.textContent('#hud-score'), 10) > 0,
     await page.textContent('#hud-score'));
+  await page.click('#btn-back');
+  await sleep(200);
+
+  // ---- Mosaico: si gioca a tocchi, si ricompone, non si perde ----
+  console.log('\n[mosaico]');
+  await page.goto(URL);
+  await sleep(300);
+  await page.click('.card:has-text("Mosaico")');
+  await page.click('.btn:has-text("Gioca")');
+  await sleep(300);
+  check('mosaico parte', (await page.evaluate(() => TG.engine.getState())) === 'running');
+  check('non ha comandi a schermo: si tocca il quadro',
+    !(await page.isVisible('#touch-controls')));
+
+  const mosaicoStato = () => page.evaluate(() => {
+    const s = TG.engine.inspect().game;
+    return {
+      cols: s.cols, righe: s.righe, pezzi: s.pezzi, ordine: s.ordine.slice(),
+      giusti: s.giusti, mosse: s.mosse, area: s.area, sguardo: s.sguardo,
+      classi: s.classi ? s.classi.slice() : null, elementi: s.scena.elementi.length
+    };
+  });
+
+  /* I tocchi arrivano dove si tocca: il test clicca il centro di un pezzo
+     usando la geometria che il gioco dichiara, non numeri inventati. */
+  const riquadro = await page.$eval('#canvas', (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height };
+  });
+  const tocca = async (st, posto) => {
+    const lx = st.area.x + (posto % st.cols) * st.area.cella + st.area.cella / 2;
+    const ly = st.area.y + Math.floor(posto / st.cols) * st.area.cella + st.area.cella / 2;
+    await page.mouse.click(riquadro.x + (lx / 360) * riquadro.w, riquadro.y + (ly / 480) * riquadro.h);
+    await sleep(60);
+  };
+
+  const m0 = await mosaicoStato();
+  check('il quadro è mescolato', m0.giusti < m0.pezzi, m0.giusti + '/' + m0.pezzi + ' al posto');
+  await tocca(m0, 0);
+  await tocca(m0, 1);
+  const m1 = await mosaicoStato();
+  check('toccando due pezzi si scambiano',
+    m1.ordine[0] === m0.ordine[1] && m1.ordine[1] === m0.ordine[0] && m1.mosse === 1,
+    'mosse ' + m1.mosse);
+
+  // il modello: toccarlo lo mostra grande, ed è il permesso di guardare
+  await page.mouse.click(riquadro.x + (24 / 360) * riquadro.w, riquadro.y + (17 / 480) * riquadro.h);
+  await sleep(150);
+  check('toccando il modello lo si vede grande', (await mosaicoStato()).sguardo);
+
+  /* Il quadro accetta i pezzi indistinguibili uno al posto dell'altro: due
+     pezzi di cielo liscio sono lo stesso pezzo, e pretendere la permutazione
+     esatta vorrebbe dire guardare un quadro finito e sentirsi dire di no. */
+  const gemelli = await page.evaluate(() => {
+    const s = TG.engine.inspect().game;
+    if (!s.classi) return { misurabile: false };
+    const gruppi = {};
+    s.classi.forEach((c, i) => { (gruppi[c] = gruppi[c] || []).push(i); });
+    const coppia = Object.keys(gruppi).map((k) => gruppi[k]).filter((g) => g.length > 1)[0];
+    s.ordine.forEach((_, i) => { s.ordine[i] = i; });
+    if (coppia) {
+      const t = s.ordine[coppia[0]];
+      s.ordine[coppia[0]] = s.ordine[coppia[1]];
+      s.ordine[coppia[1]] = t;
+    }
+    return { misurabile: true, coppia: !!coppia, pezzi: s.pezzi };
+  });
+  check('il gioco sa quali pezzi sono indistinguibili', gemelli.misurabile);
+  await sleep(200);
+  const mG = await mosaicoStato();
+  if (gemelli.coppia) {
+    check('e due gemelli scambiati valgono come quadro finito',
+      mG.giusti === mG.pezzi, mG.giusti + '/' + mG.pezzi);
+  } else {
+    check('in questo quadro non ci sono gemelli: nessuno da accettare', true,
+      'tutti i pezzi diversi');
+  }
+
+  await sleep(900);
+  check('il quadro ricomposto supera il livello',
+    (await page.textContent('#overlay-title')).includes('superato'),
+    await page.textContent('#overlay-title'));
+  check('e il pannello conta le mosse',
+    /mosse|mossa/.test(await page.textContent('#overlay-body')),
+    (await page.textContent('#overlay-body')).replace(/\s+/g, ' ').slice(0, 80));
+
+  /* Il secondo livello si gioca davvero fino in fondo, a tocchi: è l'unica
+     prova che la catena intera — tocco, scambio, quadro finito, livello
+     superato — funziona nel browser come nella sandbox. */
+  await page.click('.btn:has-text("Livello 2")');
+  await sleep(300);
+  let stato = await mosaicoStato();
+  check('si passa al livello 2 con più pezzi', stato.pezzi > m0.pezzi,
+    stato.cols + '×' + stato.righe);
+  for (let giro = 0; giro < stato.pezzi * 2 && stato.giusti < stato.pezzi; giro++) {
+    const i = stato.ordine.findIndex((v, k) => v !== k);
+    if (i < 0) break;
+    const j = stato.ordine.indexOf(i);
+    await tocca(stato, i);
+    await tocca(stato, j);
+    stato = await mosaicoStato();
+  }
+  check('ricomponendolo a tocchi il livello si chiude',
+    stato.giusti === stato.pezzi, stato.giusti + '/' + stato.pezzi + ' in ' + stato.mosse + ' mosse');
+  await sleep(900);
+  check('e il motore lo dichiara superato',
+    (await page.textContent('#overlay-title')).includes('superato'),
+    await page.textContent('#overlay-title'));
+  /* La regola più particolare di questo gioco — due pezzi indistinguibili
+     valgono uno per l'altro — vuole un quadro che di gemelli ne abbia. Al
+     primo livello, con nove pezzi grossi, spesso sono tutti diversi; si va a
+     cercarla dove i pezzi sono piccoli, provando qualche quadro. */
+  const gemelliAlti = await page.evaluate(async () => {
+    location.hash = '#/g/mosaico';
+    for (let prova = 0; prova < 10; prova++) {
+      TG.engine.load(TG.registry.get('mosaico'), 8);
+      TG.engine.begin();
+      TG.ui.hideOverlay();
+      await new Promise((r) => setTimeout(r, 140));
+      const s = TG.engine.inspect().game;
+      if (!s.classi) continue;
+      const gruppi = {};
+      s.classi.forEach((c, i) => { (gruppi[c] = gruppi[c] || []).push(i); });
+      const coppia = Object.keys(gruppi).map((k) => gruppi[k]).filter((g) => g.length > 1)[0];
+      if (!coppia) continue;
+      s.ordine.forEach((_, i) => { s.ordine[i] = i; });
+      const t = s.ordine[coppia[0]];
+      s.ordine[coppia[0]] = s.ordine[coppia[1]];
+      s.ordine[coppia[1]] = t;
+      await new Promise((r) => setTimeout(r, 140));
+      const d = TG.engine.inspect().game;
+      return { trovato: true, giusti: d.giusti, pezzi: d.pezzi, quadri: prova + 1 };
+    }
+    return { trovato: false };
+  });
+  check('due pezzi indistinguibili valgono uno per l\'altro',
+    gemelliAlti.trovato && gemelliAlti.giusti === gemelliAlti.pezzi,
+    gemelliAlti.trovato
+      ? gemelliAlti.giusti + '/' + gemelliAlti.pezzi + ' dopo averne scambiati due (quadro ' + gemelliAlti.quadri + ')'
+      : 'nessun quadro con gemelli in dieci prove');
+  await sleep(900);
+
   await page.click('#btn-back');
   await sleep(200);
 
